@@ -1,5 +1,7 @@
 -- Team Board schema
 -- Run this in the Supabase SQL editor (or via `supabase db push`).
+-- Auth update: the policies below replace the earlier permissive anon policies
+-- and require Supabase Auth sessions (`auth.role() = 'authenticated'`).
 
 create table if not exists public.board (
   id int primary key,
@@ -15,39 +17,66 @@ on conflict (id) do nothing;
 alter publication supabase_realtime add table public.board;
 
 -- Row Level Security.
--- Permissive anon read/write: access to this app is gated in front by
--- Cloudflare Access (email allowlist), so a wide-open policy here is
--- acceptable for this internal 3-person tool. Do not reuse this policy
--- for anything exposed directly to the public internet.
 alter table public.board enable row level security;
 
-create policy "anon read board"
-  on public.board for select
-  to anon
-  using (true);
+drop policy if exists "anon read board" on public.board;
+drop policy if exists "anon write board" on public.board;
+drop policy if exists "authenticated read board" on public.board;
+drop policy if exists "authenticated insert board" on public.board;
+drop policy if exists "authenticated update board" on public.board;
+drop policy if exists "authenticated delete board" on public.board;
 
-create policy "anon write board"
+create policy "authenticated read board"
+  on public.board for select
+  to authenticated
+  using (auth.role() = 'authenticated');
+
+create policy "authenticated insert board"
+  on public.board for insert
+  to authenticated
+  with check (auth.role() = 'authenticated');
+
+create policy "authenticated update board"
   on public.board for update
-  to anon
-  using (true)
-  with check (true);
+  to authenticated
+  using (auth.role() = 'authenticated')
+  with check (auth.role() = 'authenticated');
+
+create policy "authenticated delete board"
+  on public.board for delete
+  to authenticated
+  using (auth.role() = 'authenticated');
 
 -- Storage bucket for uploaded files.
 insert into storage.buckets (id, name, public)
-values ('team-files', 'team-files', true)
-on conflict (id) do nothing;
+values ('team-files', 'team-files', false)
+on conflict (id) do update set public = false;
 
-create policy "anon read team-files"
+drop policy if exists "anon read team-files" on storage.objects;
+drop policy if exists "anon upload team-files" on storage.objects;
+drop policy if exists "anon delete team-files" on storage.objects;
+drop policy if exists "authenticated read team-files" on storage.objects;
+drop policy if exists "authenticated upload team-files" on storage.objects;
+drop policy if exists "authenticated update team-files" on storage.objects;
+drop policy if exists "authenticated delete team-files" on storage.objects;
+
+create policy "authenticated read team-files"
   on storage.objects for select
-  to anon
-  using (bucket_id = 'team-files');
+  to authenticated
+  using (bucket_id = 'team-files' and auth.role() = 'authenticated');
 
-create policy "anon upload team-files"
+create policy "authenticated upload team-files"
   on storage.objects for insert
-  to anon
-  with check (bucket_id = 'team-files');
+  to authenticated
+  with check (bucket_id = 'team-files' and auth.role() = 'authenticated');
 
-create policy "anon delete team-files"
+create policy "authenticated update team-files"
+  on storage.objects for update
+  to authenticated
+  using (bucket_id = 'team-files' and auth.role() = 'authenticated')
+  with check (bucket_id = 'team-files' and auth.role() = 'authenticated');
+
+create policy "authenticated delete team-files"
   on storage.objects for delete
-  to anon
-  using (bucket_id = 'team-files');
+  to authenticated
+  using (bucket_id = 'team-files' and auth.role() = 'authenticated');

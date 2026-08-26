@@ -9,7 +9,19 @@ export interface LoadedBoard {
   updatedAt: string
 }
 
+async function requireSession() {
+  const {
+    data: { session },
+    error,
+  } = await supabase.auth.getSession()
+
+  if (error) throw error
+  if (!session) throw new Error('Not authenticated')
+}
+
 export async function loadBoard(): Promise<LoadedBoard> {
+  await requireSession()
+
   const { data, error } = await supabase
     .from('board')
     .select('data, updated_at')
@@ -24,6 +36,8 @@ export async function loadBoard(): Promise<LoadedBoard> {
 }
 
 export async function saveBoard(data: BoardData): Promise<string> {
+  await requireSession()
+
   const updatedAt = new Date().toISOString()
   const { error } = await supabase
     .from('board')
