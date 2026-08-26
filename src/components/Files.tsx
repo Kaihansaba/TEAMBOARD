@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { SUPABASE_URL, STORAGE_BUCKET } from '../config'
+import { STORAGE_BUCKET } from '../config'
 import { supabase } from '../lib/supabase'
 import type { BoardData, Card, FileMeta, Week } from '../types'
 
@@ -18,7 +18,8 @@ interface Folder {
 const UNSORTED_FOLDER_ID = 'unsorted'
 
 function publicUrl(path: string) {
-  return `${SUPABASE_URL}/storage/v1/object/public/${STORAGE_BUCKET}/${path}`
+  if (/^https?:\/\//i.test(path)) return path
+  return supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path).data.publicUrl
 }
 
 function formatSize(bytes: number) {
@@ -434,7 +435,19 @@ function FileCard({ file, linkedCard, weeks, cards, onUpdate, onDelete }: FileCa
   const isImage = file.mime.startsWith('image/')
 
   function openFile() {
+    console.info('Opening file URL', { name: file.name, path: file.path, url })
     window.open(url, '_blank', 'noopener,noreferrer')
+  }
+
+  function downloadFile() {
+    console.info('Downloading file URL', { name: file.name, path: file.path, url })
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = file.name
+    anchor.rel = 'noreferrer'
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
   }
 
   return (
@@ -475,6 +488,15 @@ function FileCard({ file, linkedCard, weeks, cards, onUpdate, onDelete }: FileCa
           className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-ink-soft shadow-sm hover:text-accent"
         >
           Open
+        </button>
+        <button
+          onClick={(e) => {
+            e.stopPropagation()
+            downloadFile()
+          }}
+          className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-ink-soft shadow-sm hover:text-accent"
+        >
+          Download
         </button>
         <button
           onClick={(e) => {

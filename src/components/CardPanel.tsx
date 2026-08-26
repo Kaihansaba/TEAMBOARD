@@ -1,5 +1,6 @@
 import { CARD_COLORS, LANES } from '../config'
-import { SUPABASE_URL, STORAGE_BUCKET } from '../config'
+import { STORAGE_BUCKET } from '../config'
+import { supabase } from '../lib/supabase'
 import type { BoardData, Card, LaneId } from '../types'
 
 interface Props {
@@ -11,7 +12,8 @@ interface Props {
 }
 
 function publicUrl(path: string) {
-  return `${SUPABASE_URL}/storage/v1/object/public/${STORAGE_BUCKET}/${path}`
+  if (/^https?:\/\//i.test(path)) return path
+  return supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path).data.publicUrl
 }
 
 const fieldClass =
