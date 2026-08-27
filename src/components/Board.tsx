@@ -47,21 +47,41 @@ export default function Board({ board, updateBoard }: Props) {
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null)
   const [activeWeekId, setActiveWeekId] = useState<string | null>(null)
   const [activeLanes, setActiveLanes] = useState<Set<LaneId>>(new Set(LANES.map((l) => l.id)))
+  const [search, setSearch] = useState('')
+  const [weekRailExpanded, setWeekRailExpanded] = useState(true)
 
   const weeks = useMemo(() => [...board.weeks].sort((a, b) => a.startDate.localeCompare(b.startDate)), [board.weeks])
-  const activeWeek = weeks.find((w) => w.id === activeWeekId) ?? weeks[0] ?? null
+  const weekById = useMemo(() => new Map(weeks.map((week) => [week.id, week])), [weeks])
+  const searchTerm = search.trim().toLowerCase()
+  const filteredCards = useMemo(() => {
+    if (!searchTerm) return board.cards
+
+    return board.cards.filter((card) => {
+      const lane = LANES.find((item) => item.id === card.lane)
+      const week = weekById.get(card.weekId)
+      return [card.title, card.comment, card.status, lane?.name, week?.label].some((value) =>
+        value?.toLowerCase().includes(searchTerm),
+      )
+    })
+  }, [board.cards, searchTerm, weekById])
+  const visibleWeeks = useMemo(() => {
+    if (!searchTerm) return weeks
+    const matchingWeekIds = new Set(filteredCards.map((card) => card.weekId))
+    return weeks.filter((week) => matchingWeekIds.has(week.id))
+  }, [filteredCards, searchTerm, weeks])
+  const activeWeek = visibleWeeks.find((w) => w.id === activeWeekId) ?? visibleWeeks[0] ?? null
   const selectedCard = board.cards.find((c) => c.id === selectedCardId) ?? null
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
 
   useEffect(() => {
-    if (weeks.length === 0) {
+    if (visibleWeeks.length === 0) {
       setActiveWeekId(null)
       return
     }
-    if (!activeWeekId || !weeks.some((w) => w.id === activeWeekId)) {
-      setActiveWeekId(weeks[0].id)
+    if (!activeWeekId || !visibleWeeks.some((w) => w.id === activeWeekId)) {
+      setActiveWeekId(visibleWeeks[0].id)
     }
-  }, [activeWeekId, weeks])
+  }, [activeWeekId, visibleWeeks])
 
   function toggleLane(id: LaneId) {
     setActiveLanes((prev) => {
@@ -116,13 +136,40 @@ export default function Board({ board, updateBoard }: Props) {
 
   return (
     <div className="flex h-full">
-      <WeekRail weeks={weeks} activeWeekId={activeWeek?.id ?? null} onSelectWeek={setActiveWeekId} onAddWeek={addWeek} />
+      <WeekRail
+        weeks={visibleWeeks}
+        activeWeekId={activeWeek?.id ?? null}
+        expanded={weekRailExpanded}
+        totalWeekCount={weeks.length}
+        searchActive={Boolean(searchTerm)}
+        onSelectWeek={setActiveWeekId}
+        onAddWeek={addWeek}
+        onToggleExpanded={() => setWeekRailExpanded((expanded) => !expanded)}
+      />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 bg-white px-4 py-2.5">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search board"
+            className="min-w-64 rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent/20"
+          />
           <span className="text-xs text-ink-soft">
-            {weeks.length} week{weeks.length === 1 ? '' : 's'}
+            {searchTerm
+              ? `${filteredCards.length} matching task${filteredCards.length === 1 ? '' : 's'}`
+              : `${weeks.length} week${weeks.length === 1 ? '' : 's'}`}
           </span>
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-soft transition hover:bg-gray-50 hover:text-ink"
+            >
+              Clear
+            </button>
+          )}
           <div className="flex gap-1.5">
             {LANES.map((lane) => (
               <FilterChip key={lane.id} lane={lane} active={activeLanes.has(lane.id)} onToggle={() => toggleLane(lane.id)} />
@@ -135,7 +182,7 @@ export default function Board({ board, updateBoard }: Props) {
             {activeWeek ? (
               <WeekCanvas
                 week={activeWeek}
-                cards={board.cards.filter((c) => c.weekId === activeWeek.id)}
+                cards={filteredCards.filter((c) => c.weekId === activeWeek.id)}
                 activeLanes={activeLanes}
                 fileCounts={fileCounts}
                 onAddCard={addCard}
@@ -143,7 +190,9 @@ export default function Board({ board, updateBoard }: Props) {
                 onStatusChange={(id, status) => updateCard(id, { status })}
               />
             ) : (
-              <div className="p-10 text-sm text-ink-soft">No weeks yet. Use "+ Week" in the left sidebar to start the board.</div>
+              <div className="p-10 text-sm text-ink-soft">
+                {searchTerm ? 'No tasks match your search.' : 'No weeks yet. Use "+ Week" in the left sidebar to start the board.'}
+              </div>
             )}
           </div>
         </DndContext>
@@ -165,45 +214,84 @@ export default function Board({ board, updateBoard }: Props) {
 interface WeekRailProps {
   weeks: Week[]
   activeWeekId: string | null
+  expanded: boolean
+  totalWeekCount: number
+  searchActive: boolean
   onSelectWeek: (id: string) => void
   onAddWeek: () => void
+  onToggleExpanded: () => void
 }
 
-function WeekRail({ weeks, activeWeekId, onSelectWeek, onAddWeek }: WeekRailProps) {
+function WeekRail({
+  weeks,
+  activeWeekId,
+  expanded,
+  totalWeekCount,
+  searchActive,
+  onSelectWeek,
+  onAddWeek,
+  onToggleExpanded,
+}: WeekRailProps) {
   return (
-    <aside className="flex w-44 shrink-0 flex-col border-r border-gray-200 bg-white">
+    <aside className={`flex shrink-0 flex-col border-r border-gray-200 bg-white transition-[width] ${expanded ? 'w-44' : 'w-14'}`}>
+      <div className={`flex items-center border-b border-gray-200 p-2 ${expanded ? 'justify-between' : 'justify-center'}`}>
+        {expanded && <p className="px-1 text-[10px] font-semibold uppercase tracking-wide text-ink-soft">Weeks</p>}
+        <button
+          type="button"
+          onClick={onToggleExpanded}
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 bg-white text-xs font-semibold text-ink-soft transition hover:bg-gray-50 hover:text-ink"
+          title={expanded ? 'Collapse weeks' : 'Expand weeks'}
+          aria-label={expanded ? 'Collapse weeks' : 'Expand weeks'}
+        >
+          {expanded ? '‹' : '›'}
+        </button>
+      </div>
       <div className="flex-1 overflow-y-auto p-2.5">
-        <p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-wide text-ink-soft">Weeks</p>
+        {expanded && searchActive && (
+          <p className="mb-2 px-1 text-[11px] text-ink-soft">
+            {weeks.length} of {totalWeekCount} shown
+          </p>
+        )}
         <div className="flex flex-col gap-1">
           {weeks.map((w) => {
             const active = w.id === activeWeekId
             return (
               <button
                 key={w.id}
+                type="button"
                 onClick={() => onSelectWeek(w.id)}
-                className={`rounded-lg border px-3 py-2 text-left text-xs font-medium transition ${
+                title={w.label}
+                className={`rounded-lg border text-xs font-medium transition ${
                   active
                     ? 'border-accent bg-accent/10 text-ink shadow-sm'
                     : 'border-gray-200 bg-white text-ink-soft hover:border-accent hover:text-ink'
-                }`}
+                } ${expanded ? 'px-3 py-2 text-left' : 'flex h-9 items-center justify-center px-0'}`}
               >
-                {w.label}
+                {expanded ? w.label : weekInitial(w.label)}
               </button>
             )
           })}
-          {weeks.length === 0 && <p className="px-1 text-xs text-ink-soft">No weeks yet.</p>}
+          {weeks.length === 0 && <p className={`px-1 text-xs text-ink-soft ${expanded ? '' : 'text-center'}`}>{searchActive ? 'No matches.' : 'No weeks yet.'}</p>}
         </div>
       </div>
       <div className="border-t border-gray-200 p-2">
         <button
+          type="button"
           onClick={onAddWeek}
-          className="w-full rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-accent-hover"
+          className="flex w-full items-center justify-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-accent-hover"
+          title="Add week"
+          aria-label="Add week"
         >
-          + Week
+          {expanded ? '+ Week' : '+'}
         </button>
       </div>
     </aside>
   )
+}
+
+function weekInitial(label: string) {
+  const match = label.match(/\d+/)
+  return match?.[0] ?? label.slice(0, 1)
 }
 
 function FilterChip({ lane, active, onToggle }: { lane: LaneConfig; active: boolean; onToggle: () => void }) {
