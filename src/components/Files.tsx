@@ -431,23 +431,35 @@ interface FileCardProps {
 
 function FileCard({ file, linkedCard, weeks, cards, onUpdate, onDelete }: FileCardProps) {
   const [relinkOpen, setRelinkOpen] = useState(false)
-  const url = publicUrl(file.path)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [downloading, setDownloading] = useState(false)
+  const fileUrl = publicUrl(file.path)
   const isImage = file.mime.startsWith('image/')
 
   function openFile() {
-    console.info('Opening file URL', { name: file.name, path: file.path, url })
-    window.open(url, '_blank', 'noopener,noreferrer')
+    setPreviewOpen(true)
   }
 
-  function downloadFile() {
-    console.info('Downloading file URL', { name: file.name, path: file.path, url })
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = file.name
-    anchor.rel = 'noreferrer'
-    document.body.appendChild(anchor)
-    anchor.click()
-    anchor.remove()
+  async function downloadFile() {
+    setDownloading(true)
+    try {
+      const response = await fetch(fileUrl)
+      if (!response.ok) throw new Error(`Download failed with status ${response.status}`)
+
+      const blob = await response.blob()
+      const objectUrl = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = objectUrl
+      anchor.download = file.name
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      URL.revokeObjectURL(objectUrl)
+    } catch (err) {
+      alert(`Could not download "${file.name}". ${err instanceof Error ? err.message : String(err)}`)
+    } finally {
+      setDownloading(false)
+    }
   }
 
   return (
@@ -457,7 +469,7 @@ function FileCard({ file, linkedCard, weeks, cards, onUpdate, onDelete }: FileCa
     >
       <div className="flex h-28 items-center justify-center border-b border-gray-100 bg-gray-50">
         {isImage ? (
-          <img src={url} alt="" className="h-full w-full object-cover" loading="lazy" />
+          <img src={fileUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
         ) : (
           <span className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs font-semibold text-ink-soft shadow-sm">
             {fileIcon(file.mime)}
@@ -481,6 +493,7 @@ function FileCard({ file, linkedCard, weeks, cards, onUpdate, onDelete }: FileCa
 
       <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition group-hover:opacity-100">
         <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation()
             openFile()
@@ -490,15 +503,18 @@ function FileCard({ file, linkedCard, weeks, cards, onUpdate, onDelete }: FileCa
           Open
         </button>
         <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation()
-            downloadFile()
+            void downloadFile()
           }}
+          disabled={downloading}
           className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-ink-soft shadow-sm hover:text-accent"
         >
-          Download
+          {downloading ? 'Saving...' : 'Download'}
         </button>
         <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation()
             setRelinkOpen((open) => !open)
@@ -508,6 +524,7 @@ function FileCard({ file, linkedCard, weeks, cards, onUpdate, onDelete }: FileCa
           Re-link
         </button>
         <button
+          type="button"
           onClick={(e) => {
             e.stopPropagation()
             onDelete()
@@ -555,6 +572,75 @@ function FileCard({ file, linkedCard, weeks, cards, onUpdate, onDelete }: FileCa
           </label>
         </div>
       )}
+
+      {previewOpen && <FilePreviewModal file={file} fileUrl={fileUrl} onClose={() => setPreviewOpen(false)} />}
     </article>
+  )
+}
+
+interface FilePreviewModalProps {
+  file: FileMeta
+  fileUrl: string
+  onClose: () => void
+}
+
+function FilePreviewModal({ file, fileUrl, onClose }: FilePreviewModalProps) {
+  const isImage = file.mime.startsWith('image/')
+  const isPdf = file.mime.includes('pdf')
+
+  useEffect(() => {
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') onClose()
+    }
+
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [onClose])
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      onClick={(e) => {
+        e.stopPropagation()
+        onClose()
+      }}
+    >
+      <div
+        className="flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center gap-3 border-b border-gray-200 px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-heading text-sm font-semibold text-ink">{file.name}</p>
+            <p className="text-xs text-ink-soft">
+              {formatSize(file.size)} · {formatDate(file.uploadedAt)}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg border border-gray-200 bg-white px-2.5 py-1 text-xs font-medium text-ink-soft hover:bg-gray-50"
+          >
+            Close
+          </button>
+        </div>
+
+        <div className="flex min-h-0 flex-1 items-center justify-center bg-gray-50 p-4">
+          {isImage ? (
+            <img src={fileUrl} alt={file.name} className="max-h-[75vh] max-w-full object-contain" />
+          ) : isPdf ? (
+            <iframe src={fileUrl} title={file.name} className="h-[75vh] w-full rounded-lg border border-gray-200 bg-white" />
+          ) : (
+            <div className="rounded-xl border border-gray-200 bg-white px-6 py-8 text-center">
+              <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-xl border border-gray-200 bg-gray-50 text-xs font-semibold text-ink-soft">
+                {fileIcon(file.mime)}
+              </div>
+              <p className="font-heading text-sm font-semibold text-ink">{file.name}</p>
+              <p className="mt-1 text-xs text-ink-soft">This file type cannot be previewed in the app.</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
   )
 }
