@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { STORAGE_BUCKET } from '../config'
+import { displayWeekLabel } from '../lib/board'
 import { supabase } from '../lib/supabase'
 import type { BoardData, Card, FileMeta, Week } from '../types'
 
@@ -190,7 +191,7 @@ export default function Files({ board, updateBoard }: Props) {
           <option value="">All weeks</option>
           {weeks.map((w) => (
             <option key={w.id} value={w.id}>
-              {w.label}
+              {displayWeekLabel(w)}
             </option>
           ))}
         </select>
@@ -258,7 +259,7 @@ function buildFolders(files: FileMeta[], weeks: Week[]): Folder[] {
     ...weeks.map((week) => ({
       id: folderIdForWeek(week.id),
       weekId: week.id,
-      label: week.label,
+      label: displayWeekLabel(week),
       files: files.filter((file) => file.weekId === week.id),
     })),
   ]
@@ -550,7 +551,7 @@ function FileCard({ file, linkedCard, weeks, cards, onUpdate, onDelete }: FileCa
               <option value="">Unsorted</option>
               {weeks.map((w) => (
                 <option key={w.id} value={w.id}>
-                  {w.label}
+                  {displayWeekLabel(w)}
                 </option>
               ))}
             </select>

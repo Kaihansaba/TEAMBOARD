@@ -5,6 +5,7 @@ export type Status = 'received' | 'working' | 'done'
 export interface Week {
   id: string
   label: string
+  labelOverride?: string | null
   startDate: string // ISO date, e.g. 2026-08-24
 }
 
@@ -15,7 +16,9 @@ export interface Card {
   title: string
   status: Status
   comment: string
+  note?: string
   color: string | null
+  sharedWith?: LaneId[]
   createdAt: string
 }
 

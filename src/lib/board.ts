@@ -101,7 +101,11 @@ export function formatWeekLabel(date: Date): string {
   return `W${week} · ${day} ${month}`
 }
 
-function mondayOf(date: Date): Date {
+export function displayWeekLabel(week: Week): string {
+  return week.labelOverride?.trim() || week.label
+}
+
+export function mondayOf(date: Date): Date {
   const d = new Date(date)
   const day = d.getDay() || 7
   if (day !== 1) d.setDate(d.getDate() - day + 1)
@@ -109,15 +113,12 @@ function mondayOf(date: Date): Date {
   return d
 }
 
-export function nextWeek(weeks: Week[]): Week {
-  const sorted = [...weeks].sort((a, b) => a.startDate.localeCompare(b.startDate))
-  const last = sorted[sorted.length - 1]
-  const base = last ? mondayOf(new Date(last.startDate)) : mondayOf(new Date())
-  const next = new Date(base)
-  if (last) next.setDate(next.getDate() + 7)
+export function nextWeek(_weeks: Week[]): Week {
+  const monday = mondayOf(new Date())
   return {
     id: crypto.randomUUID(),
-    label: formatWeekLabel(next),
-    startDate: next.toISOString().slice(0, 10),
+    label: formatWeekLabel(monday),
+    labelOverride: null,
+    startDate: monday.toISOString().slice(0, 10),
   }
 }
